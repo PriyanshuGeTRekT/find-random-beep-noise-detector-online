@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Random beeping noise you can't find? BeepSnare, free online beep detector</title>
+<meta name="description" content="Leave this free page listening. It ignores talking and doors, catches every short beep with time, pitch, loudness and a replay, and counts down to the next one.">
+<link rel="canonical" href="https://priyanshugetrekt.github.io/find-random-beep-noise-detector-online/">
+<meta property="og:title" content="BeepSnare: find the random beeping noise you keep missing">
+<meta property="og:description" content="Leave it listening. It catches the beep, shows when the next one is due and helps you walk to it.">
+<meta property="og:image" content="https://priyanshugetrekt.github.io/find-random-beep-noise-detector-online/docs/banner.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07110d">
+<link rel="icon" href="docs/icon.png">
+<link rel="stylesheet" href="css/beepsnare.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 15a3.6 3.6 0 0 0 3.6-3.6V6a3.6 3.6 0 0 0-7.2 0v5.4A3.6 3.6 0 0 0 12 15zm6.6-3.8h-1.9a4.7 4.7 0 0 1-9.4 0H5.4a6.6 6.6 0 0 0 5.6 6.5V21h2v-3.3a6.6 6.6 0 0 0 5.6-6.5z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M11 4h2v8.2l3-3 1.4 1.4L12 16l-5.4-5.4L8 9.2l3 3zM5 18h14v2H5z"/></symbol>
+  <symbol id="i-snd" viewBox="0 0 24 24"><path d="M4 9.5v5h3.4L12 19V5L7.4 9.5zM14.5 8.4l1.2-1.5a6.5 6.5 0 0 1 0 10.2l-1.2-1.5a4.6 4.6 0 0 0 0-7.2z"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.4L12 19V5L7.4 9.5zm11 .2 1.2-1.2 2.1 2.1 2.1-2.1 1.2 1.2-2.1 2.1 2.1 2.1-1.2 1.2-2.1-2.1-2.1 2.1L15 14l2.1-2.1z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="BeepSnare, start page">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path class="b1" d="M20 6a14 14 0 1 0 14 14"/><path class="b2" d="M20 13a7 7 0 1 0 7 7"/><path class="b3" d="M20 20 33 7"/><circle class="b4" cx="29.5" cy="10.5" r="3.4"/></svg>
+    <span>BeepSnare</span>
+  </a>
+  <p class="caseline"><span id="caseTag" class="tape">Example case</span><span id="caseInfo"></span></p>
+  <nav class="tools" aria-label="Case file">
+    <button class="btn quiet" id="btnBack" hidden>Back to my case</button>
+    <button class="btn quiet" id="btnNew" hidden>New case</button>
+    <div class="menu">
+      <button class="btn quiet" id="btnSave" aria-haspopup="true" aria-expanded="false" aria-controls="saveMenu"><svg><use href="#i-save"/></svg>Save</button>
+      <div class="pop" id="saveMenu" hidden>
+        <button id="saveCsv"><b>Log as CSV</b><small>Opens in Excel, Sheets, Numbers</small></button>
+        <button id="saveZip"><b>All clips as WAV</b><small>One zip file with the log</small></button>
+        <button id="savePrint"><b>Print the case file</b><small>Or save it as a PDF</small></button>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <h1>Random beeping noise you can't find?</h1>
+      <p>Leave this page listening. It ignores talking and doors, and keeps every short beep with its time, pitch and a replay.</p>
+    </div>
+    <div class="go">
+      <button class="btn start" id="btnStart"><svg><use href="#i-mic"/></svg><span>Start listening</span></button>
+      <small id="goNote">Uses your microphone. Nothing leaves this device.</small>
+    </div>
+  </section>
+
+  <div class="alarmnote" role="note"><b>Not a safety device.</b> If it could be a smoke or carbon monoxide alarm, treat it as real and follow its manual.</div>
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <div class="desk">
+    <section class="scope" aria-label="Moving picture of the sound">
+      <div class="scopehead">
+        <span class="lamp" id="lamp" data-s="idle"><i></i><b id="lampText">Not listening</b></span>
+        <span class="clock" id="runClock"></span>
+        <span class="spacer"></span>
+        <button class="btn chip" id="btnDemoSound" aria-pressed="false"><svg><use href="#i-mute"/></svg><span>Example sound off</span></button>
+        <button class="btn chip" id="btnDemo">Restart example</button>
+      </div>
+      <div class="glass">
+        <canvas id="scope" role="img" aria-label="Spectrogram: time runs from left to right, high tones are at the top. Caught beeps are framed."></canvas>
+        <div class="glassnote" id="glassNote" hidden>The sound picture appears here while the page listens.</div>
+      </div>
+      <div class="scopefoot">
+        <label class="sens"><span>Sensitivity</span>
+          <input type="range" id="sens" min="1" max="5" step="1" value="3" aria-describedby="sensName"><output id="sensName">Normal</output></label>
+        <label class="switch"><input type="checkbox" id="wake"><i></i><span>Keep screen on</span></label>
+        <label class="btn chip pickfile">Open a recording<input type="file" id="file" accept="audio/*,video/mp4,video/webm,video/quicktime"></label>
+        <span class="counts"><b id="cntBeeps">0</b> caught <span class="dotsep"></span> <b id="cntNoise">0</b> other noises ignored</span>
+      </div>
+    </section>
+
+    <aside class="rail">
+      <section class="dialbox" aria-label="Countdown to the next beep">
+        <div class="dial"><canvas id="dial" aria-hidden="true"></canvas>
+          <div class="dialtext"><small id="dialTop"></small><strong id="dialNum">--</strong><small id="dialSub"></small></div>
+        </div>
+        <p id="dialLine" class="dialline" aria-live="polite"></p>
+      </section>
+      <section class="suspects">
+        <h2>Sounds in this case</h2>
+        <ul id="suspects"></ul>
+        <div id="clue" class="clue" hidden></div>
+      </section>
+    </aside>
+
+    <section class="casefile">
+      <div class="tabs" role="tablist" aria-label="Case views">
+        <button role="tab" id="tabBoard" aria-controls="paneBoard" aria-selected="true">Evidence <span id="tabCount">0</span></button>
+        <button role="tab" id="tabHunt" aria-controls="paneHunt" aria-selected="false" tabindex="-1">Room hunt</button>
+        <button role="tab" id="tabLog" aria-controls="paneLog" aria-selected="false" tabindex="-1">Log</button>
+      </div>
+      <div class="pane board" id="paneBoard" role="tabpanel" aria-labelledby="tabBoard">
+        <svg id="strings" aria-hidden="true"></svg>
+        <div id="cards" class="cards"></div>
+        <div id="boardEmpty" class="empty" hidden></div>
+      </div>
+      <div class="pane hunt" id="paneHunt" role="tabpanel" aria-labelledby="tabHunt" hidden>
+        <div class="huntgrid">
+          <div>
+            <h2>Where are you now?</h2>
+            <p class="how">Name the spot, wait there for one beep, then walk on. Hold the phone the same way each time.</p>
+            <form id="spotForm"><input id="spotName" maxlength="24" placeholder="e.g. Kitchen" aria-label="Name of this spot" autocomplete="off"><button class="btn amber">I am here</button></form>
+            <div id="spots" class="spots" role="group" aria-label="Spots"></div>
+            <div id="huntSound" class="huntsound"></div>
+          </div>
+          <div class="verdict" id="verdict" aria-live="polite"></div>
+        </div>
+        <div class="trail"><svg id="trail" role="img" aria-label="Loudness of the beep at each spot"></svg></div>
+        <p class="fine">The higher the pin, the louder the beep was there. In open space, half the distance is about 6 dB louder; walls and echoes blur this, so trust big steps, not small ones.</p>
+      </div>
+      <div class="pane log" id="paneLog" role="tabpanel" aria-labelledby="tabLog" hidden>
+        <div class="timeline"><svg id="timeline" role="img" aria-label="When the beeps happened"></svg></div>
+        <div class="tablewrap"><table><thead><tr><th>No.</th><th>Time</th><th>Sound</th><th>Pitch</th><th>Length</th><th>Loudness</th><th>Since last</th><th>Spot</th><th class="noprint"></th></tr></thead><tbody id="rows"></tbody></table></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="notes">
+    <div><h2>How to set the trap</h2>
+      <ol><li>Put the phone or laptop in the room where you hear the beep. Plug it in for a long night.</li>
+      <li>Press <b>Start listening</b> and leave this page open and in front.</li>
+      <li>Three beeps of the same sound are enough to look for a rhythm. Then follow the countdown and use <b>Room hunt</b> to walk towards it.</li></ol></div>
+    <div><h2>What it can't do</h2>
+      <p>It looks for steady tones from 0.04 to 4 seconds. Chirps that slide in pitch, clicks and buzzing are not caught. A whistle, a piano note or a ringtone can be caught, because it is a pure tone too. When a phone locks or the page is in the background, listening may stop; the page tells you if it did.</p></div>
+    <div><h2>Private</h2>
+      <p>The sound is checked inside your browser. Log and clips stay on this device until you delete them. No account, no upload, no tracking.</p>
+      <p><a href="https://github.com/PriyanshuGeTRekT/find-random-beep-noise-detector-online">Source code and help</a></p></div>
+  </section>
+</main>
+
+<div class="dock" id="dock"><button class="btn start" id="dockStart"><svg><use href="#i-mic"/></svg><span>Start listening</span></button><span id="dockInfo"></span></div>
+
+<svg id="twine" aria-hidden="true"><path class="sh"/><path class="tw"/></svg>
+<div id="toasts" aria-live="polite"></div>
+
+<dialog id="detail" aria-labelledby="dTitle">
+  <div class="sheet">
+    <button class="btn close" id="dClose" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+    <header><small>Evidence</small><h2 id="dTitle"></h2><span id="dSound"></span></header>
+    <div class="dscope"><canvas id="dScope" role="img" aria-label="Sound picture of the clip"></canvas></div>
+    <div class="dplay"><button class="btn amber" id="dPlay"><svg><use href="#i-play"/></svg><span>Play</span></button><p id="dClipInfo"></p></div>
+    <dl id="dData"></dl>
+    <div class="dform"><label>Spot<input id="dSpot" maxlength="24" list="spotList" placeholder="none"></label><datalist id="spotList"></datalist><label>Note<input id="dNote" maxlength="200" placeholder="For example: right after the heating started"></label></div>
+    <div class="dacts"><button class="btn" id="dWav"><svg><use href="#i-save"/></svg>Save clip as WAV</button><button class="btn" id="dIgnore">Ignore this sound</button><button class="btn" id="dDelete">Remove from case</button></div>
+  </div>
+</dialog>
+
+<script src="js/engine.js"></script>
+<script src="js/voices.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/view.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

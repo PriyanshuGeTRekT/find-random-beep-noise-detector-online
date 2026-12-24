@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in BeepSnare doesn't work as expected
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      description: For example iPhone 15 with Safari, or Windows 11 with Chrome
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Screenshots and a saved WAV clip help. Listen to the clip first: it may contain voices.
+    validations:
+      required: true
