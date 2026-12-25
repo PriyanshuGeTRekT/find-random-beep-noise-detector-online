@@ -252,7 +252,7 @@
     function cross(p, q) { return p.t + (q.t - p.t) * (cut - p.l) / (q.l - p.l || 1); }
     var t0 = a > 0 ? cross(pts[a - 1], pts[a]) : pts[a].t, t1 = z < pts.length - 1 ? cross(pts[z], pts[z + 1]) : pts[z].t;
     var len = t1 - t0, core = pts.slice(a, z + 1).filter(function (p) { return !p.miss; });
-    if (core.length < 3 || len < this.minLen) return;
+    if (core.length < 3 || len < this.minLen * 0.9) return;      // the soft edges of a 40 ms beep read a little short
     if (len > this.maxLen) { this.steady = { hz: tr.f, t: t1 }; return; }
 
     var fs = core.map(function (p) { return p.f; }), hz = median(fs), dev = 0, alone = median(core.map(function (p) { return p.alone; }));
@@ -274,7 +274,7 @@
     var th = this.th, short = len < 0.07;
     var ok = dev < 0.0045 + 0.03 * grain && spread < 0.016 + 0.12 * grain &&
       clarity >= th.conc + (short ? 0.08 : 0) &&
-      !(hz < 700 && len < 0.13 && alone < 0.95) &&                              // short and low: usually a scrap of a voice
+      !(hz < 700 && len < 0.2 && alone < 0.95) &&                              // short and low: usually a scrap of a voice
       (alone >= th.alone || (hz > 1400 && clarity >= 0.93 && dev < 0.003)) &&   // the second half: a beep while somebody talks
       rise < 0.075 && !(short && core.length < 4);
     this.pending.push({ ok: ok, start: t0, end: t1, length: len, hz: hz, level: level, clarity: clarity, alone: alone, fade: fade, dev: dev, rise: rise });
@@ -413,7 +413,7 @@
   /* ---------- room hunt ----------
      entries: [{spot, level}] in the order they were caught. Loudness per spot = the loudest catch there. */
   function compareSpots(entries) {
-    var map = {}, order = [];
+    var map = Object.create(null), order = [];
     entries.forEach(function (e) {
       if (!e.spot) return;
       var s = map[e.spot];

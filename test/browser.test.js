@@ -88,6 +88,51 @@ const say = t => console.log('ok  ' + t);
     for (const wd of name === 'phone' ? [360, 768] : [1024, 1920]) { await p.setViewportSize({ width: wd, height: 900 }); await p.evaluate(() => scrollTo(0, 0)); for (const t of ['Hunt', 'Log', 'Board']) { await p.click('#tab' + t); await fits(wd + ' ' + t); } await shot('w' + wd, true); }
     assert.deepStrictEqual(errors, []); assert.deepStrictEqual(outside, []); await b.close();
   }
+  // an impatient visitor
+  {
+    const b = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav] });
+    const open = async (stored, opt) => { const c = await b.newContext(Object.assign({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Kolkata' }, opt)), p = await c.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); p.on('dialog', d => d.accept()); if (stored) await p.addInitScript(x => { if (!sessionStorage.k) { sessionStorage.k = 1; localStorage.setItem('beepsnare.case', x); } }, stored); await p.goto(url); return p; };
+    const names = p => p.evaluate(() => BeepSnare.state.c.spots), count = p => p.locator('.card').count();
+    let p = await open(); await p.waitForSelector('.card'); const title = await p.title();
+    await p.click('#tabHunt'); for (const n of ['Loft', 'lofd', 'LOFT']) { await p.fill('#spotName', n); await p.keyboard.press('Enter'); }
+    assert.deepStrictEqual(await names(p), ['Hallway', 'Loft', 'lofd']);
+    await p.locator('#spots .btn', { hasText: 'lofd' }).click(); await p.locator('#spots .btn', { hasText: 'lofd' }).click(); assert.deepStrictEqual(await names(p), ['Hallway', 'Loft']);
+    await p.locator('#spots .btn', { hasText: 'Loft' }).click(); await p.click('#tabBoard');
+    await p.waitForFunction(() => document.querySelectorAll('.card').length === 5, null, { timeout: 15000 });
+    assert.strictEqual(await p.evaluate(() => BeepSnare.state.c.items[4].spot), 'Loft'); assert.strictEqual(await p.title(), title);
+    say('stranger: own spot in the example stays, typing mistakes can be removed, the title stays');
+    // take out the middle one: the next one is measured from the one before
+    await p.evaluate(() => { document.querySelector('.card[data-id="' + BeepSnare.state.c.items[3].id + '"] .tag').click(); }); await p.click('#dDelete');
+    assert(/18 s/.test(await p.locator('.card .facts').first().textContent())); await p.keyboard.press('Control+z'); assert(/9\.0 s/.test(await p.locator('.card .facts').first().textContent()));
+    while (await count(p)) await p.evaluate(() => { document.querySelector('.card .tag').click(); document.getElementById('dDelete').click(); });
+    assert(!/0 beeps/.test(await p.textContent('#suspects'))); say('stranger: gaps follow a removal, a sound without beeps leaves the list');
+    // printing hides the dial: the page must go on afterwards
+    await p.emulateMedia({ media: 'print' }); await p.waitForTimeout(200); await p.emulateMedia({ media: 'screen' }); const c1 = await p.textContent('#runClock'); await p.waitForTimeout(1300); assert.notStrictEqual(await p.textContent('#runClock'), c1);
+    // start listening while a long recording is being searched
+    const many = path.join(tmp, 'long.wav'), x = D.samples(), y = new Float32Array(x.length * 15); for (let i = 0; i < 15; i++) y.set(x, i * x.length); fs.writeFileSync(many, E.wav(y, D.sampleRate));
+    await p.setInputFiles('#file', many); await p.waitForFunction(() => document.body.dataset.mode === 'file'); await p.click('#btnStart'); await p.waitForFunction(() => document.body.dataset.mode === 'live');
+    await p.waitForFunction(() => document.querySelectorAll('.card').length >= 2, null, { timeout: 25000 }); say('stranger: listening works after a stopped search');
+    await p.click('#btnStart'); const mine = await count(p);
+    // undo while the example plays changes the own case, not the example, and mixes nothing
+    await p.locator('.card .tag').first().click(); await p.click('#dDelete'); await p.click('#btnDemo'); await p.waitForTimeout(300); await p.keyboard.press('Control+z');
+    assert.strictEqual(await p.textContent('#caseTag'), 'Example case'); await p.waitForFunction(() => document.querySelectorAll('.card').length >= 1, null, { timeout: 9000 });
+    await p.click('#btnBack'); assert.strictEqual(await count(p), mine); assert.strictEqual(await p.evaluate(() => BeepSnare.state.c.items.some(i => i.spot === 'Hallway')), false);
+    await p.click('#btnNew'); await p.click('#btnDemo'); await p.keyboard.press('Control+z'); await p.click('#btnBack'); assert.strictEqual(await count(p), mine); say('stranger: undo never mixes the example with the own case');
+    // a gap in the night has the local date and its place in the order; notes are in the log
+    await p.evaluate(() => { const c = BeepSnare.state.c; c.breaks.push({ t: new Date(2026, 0, 2, 1, 30).getTime(), s: 99 }); c.items[0].note = 'after the heating'; }); const csv = (await p.evaluate(() => BeepSnare.csv())).split('\r\n');
+    assert(csv[1].startsWith(',2026-01-02,01:30:00,not listening for 99 s')); await p.click('#tabLog'); assert(/after the heating/.test(await p.textContent('#rows'))); assert.deepStrictEqual(p.errors, []); say('stranger: local dates in the CSV, notes in the log'); await p.context().close();
+
+    // damaged and very large stored cases
+    for (const bad of ['{}', '{"items":[{}]}', '{"items":[{"t":1}],"suspects":null}', '{{{']) { p = await open(bad); await p.waitForSelector('.card'); assert.strictEqual(await p.textContent('#caseTag'), 'Example case'); assert.deepStrictEqual(p.errors, []); await p.context().close(); }
+    const hz = [12351, 980, 15999, 3100], big = { id: 'big', made: 1.78e12, spots: ['W'.repeat(24)], spot: null, next: 5001, noises: 123456, breaks: [], suspects: hz.map((h, k) => ({ id: 'ABCD'[k], hz: h, n: 250 })), items: Array.from({ length: 1000 }, (_, k) => ({ id: 'i' + k, no: 4001 + k, t: 1.78e12 + k * 4e5, hz: hz[k % 4], len: 3.94, level: -101, also: [], sus: 'ABCD'[k % 4], spot: 'W'.repeat(24), note: '', gap: 86399, print: '5'.repeat(768), clip: false })) };
+    for (const width of [360, 390, 1440]) {
+      p = await open(JSON.stringify(big), { viewport: { width, height: 800 }, isMobile: width < 700, hasTouch: width < 700 }); await p.waitForSelector('.card'); await p.waitForTimeout(300);
+      for (const t of ['Hunt', 'Log', 'Board']) { await p.click('#tab' + t); assert(await p.evaluate(w => document.documentElement.scrollWidth <= w, width), width + ' ' + t); }
+      assert(await p.evaluate(() => [...document.querySelectorAll('.card')].every(n => { const r = document.createRange(); r.selectNodeContents(n.querySelector('.pitch')); return r.getBoundingClientRect().right < n.querySelector('.play').getBoundingClientRect().left + 3; })), width + ': pitch and play button overlap');
+      assert.deepStrictEqual(p.errors, []); await p.context().close();
+    }
+    say('stranger: damaged storage, 1,000 beeps and five-digit pitches'); await b.close();
+  }
   // microphone refused
   const b = await chromium.launch({ channel: 'chrome', args: ['--deny-permission-prompts'] }), p = await b.newPage(); await p.goto(url); await p.click('#btnStart'); await p.waitForSelector('.banner.bad'); if (shots) await p.screenshot({ path: path.join(shots, 'denied.png') }); await b.close(); say('blocked microphone gives a message');
   fs.rmSync(tmp, { recursive: true }); console.log('browser tests passed');

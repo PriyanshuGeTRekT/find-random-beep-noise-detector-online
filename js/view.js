@@ -134,6 +134,7 @@
      d: {left, period, spread, state:'wait|run|now|off', kind, blips:[seconds ago]} */
   V.dial = function (canvas, d, clock) {
     var o = fit(canvas), g = o.g, w = o.w, h = o.h, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 12, i, a;
+    if (R < 6) return;                        // hidden, for example on the printed page
     g.clearRect(0, 0, w, h);
     var bg = g.createRadialGradient(cx, cy, 4, cx, cy, R); bg.addColorStop(0, '#0d2a1f'); bg.addColorStop(1, '#06130e');
     g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();

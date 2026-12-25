@@ -91,6 +91,18 @@ test('room hunt: warmer, colder, about the same', () => {
   assert.strictEqual(E.warmer(a.concat({ spot: 'Oven', level: -19 })).verdict, 'same');
   assert.strictEqual(E.compareSpots(a)[0].spot, 'Kitchen'); assert.strictEqual(E.warmer(a.slice(0, 2)), null);
 });
+test('spots may have any name', () => {
+  const r = E.compareSpots([{ spot: 'constructor', level: -5 }, { spot: '__proto__', level: -9 }, { spot: 'constructor', level: -3 }]);
+  assert.deepStrictEqual(r.map(s => [s.spot, s.level, s.count]), [['constructor', -3, 2], ['__proto__', -9, 1]]);
+});
+test('beeps of 40 ms and 3.9 s are caught, 20 ms and 4.3 s are not', () => {
+  const n = len => E.analyse(tone(quiet(7, 48000), 48000, 1, len, 2500, 0.02), 48000).length;
+  assert.deepStrictEqual([0.02, 0.04, 3.9, 4.3].map(n), [0, 1, 1, 0]);
+});
+test('a low scrap of a voice of 0.15 s is ignored, a low beep is not', () => {
+  const low = () => tone(quiet(3, 48000), 48000, 1, 0.15, 390, 0.1);
+  assert.strictEqual(E.analyse(low(), 48000).length, 1); assert.strictEqual(E.analyse(tone(low(), 48000, 1, 0.15, 215, 0.043), 48000).length, 0);
+});
 test('files: WAV, CSV and ZIP', () => {
   const w = E.wav(new Float32Array([0, 1, -1]), 48000); assert.strictEqual(w.length, 50); assert.strictEqual(Buffer.from(w).toString('latin1', 0, 4), 'RIFF');
   assert.strictEqual(E.csv([['a', '=1+1', 'x, "y"', -3]]), "\ufeffa,'=1+1,\"x, \"\"y\"\"\",-3\r\n");

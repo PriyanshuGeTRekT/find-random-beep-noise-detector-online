@@ -83,6 +83,7 @@ Loudness is relative: 0 dB is the loudest your microphone can take, so a beep re
 
 - Chirps that slide up or down in pitch, clicks and buzzing are not caught.
 - Whistling, a piano note or a ringtone can be caught, because they are pure tones too. Music in the room will give false catches.
+- A beep made of two equally loud tones at the same moment can be missed.
 - A beep that is quieter than the talking or music at that moment can be missed.
 - It does not know which device beeps. The hints next to a sound are common patterns, not a diagnosis.
 - A web page cannot listen while a phone is locked, and browsers may pause pages in the background. The page shows a warning and logs the gap if this happened.
@@ -99,7 +100,7 @@ Shorter sounds are clicks without a clear pitch. Longer ones are hums, and they 
 Up to 16,000 Hz in theory. In practice your microphone decides, and many are weak above 10,000 Hz.
 
 **How many beeps does it keep?**
-The newest 1,000 in the log and the newest 150 with a clip.
+The newest 1,000 in the log and the newest 150 with a clip. The screen and the printout list the newest 400; the CSV has all of them.
 
 **Is this AI?**
 No. It is ordinary signal processing that runs in your browser.
@@ -117,8 +118,9 @@ No. It is ordinary signal processing that runs in your browser.
 ## What has been tested
 
 - **Engine tests** ([test/engine.test.js](test/engine.test.js)): the example recording holds nine beeps between talking, three door slams, steps and a clinking glass. All nine are found with the right time and with the pitch within 2 percent, nothing else is caught, and the rhythm is right. Tones from 400 to 6,000 Hz at five sample rates are found too.
-- **Talking**: about 3.5 minutes of computer voices, dry and with added echo, gave no false catch at the normal setting. The rules were tuned with those same voices, so real rooms will not be this perfect.
-- **Browser tests** ([test/browser.test.js](test/browser.test.js)): Chrome on Windows with a simulated microphone, at 1440 x 900 and 390 x 844, plus layout checks from 360 to 1920 pixels.
+- **Talking**: about 3.5 minutes of computer voices, dry and with added echo, gave no false catch at the normal setting. In a later check with 3.3 minutes of two other computer voices, one syllable was caught by mistake; the rule was then tightened, and now none is. All rules were tuned with these voices, so real rooms will not be this perfect.
+- **Browser tests** ([test/browser.test.js](test/browser.test.js)): Chrome on Windows with a simulated microphone, at 1440 x 900 and 390 x 844, plus layout checks from 360 to 1920 pixels, a case with 1,000 beeps, damaged storage and undo in odd moments.
+- **Files**: MP3, M4A, WAV, MP4, MOV and WebM copies of the example gave the same nine beeps in Chrome, and a 44-minute MP3 took about 25 seconds on one PC.
 - **Not tested yet**: a real microphone in a real room, real phones, Safari, Firefox, and a whole night of listening. Reports are welcome.
 
 ## Privacy

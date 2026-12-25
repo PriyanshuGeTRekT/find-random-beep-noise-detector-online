@@ -23,13 +23,13 @@
   }
   function short(s) { return s < 59.5 ? span(s) : s < 3600 ? Math.floor(Math.round(s) / 60) + 'm ' + p2(Math.round(s) % 60) + 's' : s < 86400 ? Math.floor(s / 3600) + 'h ' + p2(Math.floor(s % 3600 / 60)) + 'm' : span(s); }
   function dur(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + (s >= 3600 ? p2(Math.floor(s % 3600 / 60)) : Math.floor(s / 60)) + ':' + p2(s % 60); }
-  function clock(t) { if (S.c && S.c.relative) { var s = Math.floor(t / 1000); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60); } var d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
+  function clock(t) { if (S.c && S.c.relative) { var s = Math.max(0, Math.floor(t / 1000)); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60); } var d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
   function day(t) { return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
   function no(n) { return p2(n); }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
   /* ---------- state ---------- */
-  var settings = Object.assign({ sens: 3, wake: true }, load(SET));
+  var settings = Object.assign({ sens: 3, wake: true }, load(SET)); if (!E.LEVELS[settings.sens]) settings.sens = 3;
   var S = {
     mode: 'idle',            // idle, demo, live, file
     c: null, mine: null,     // case on screen, the user's own case while the example is shown
@@ -37,6 +37,14 @@
   };
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function newCase(x) { return Object.assign({ id: uid(), made: Date.now(), items: [], suspects: [], spots: [], spot: null, next: 1, noises: 0, breaks: [], heard: 0 }, x || {}); }
+  // a stored case that was damaged must not stop the page
+  function sound(c) {
+    if (!c || !Array.isArray(c.items) || !Array.isArray(c.suspects)) return null;
+    c = newCase(c); ['spots', 'breaks'].forEach(function (k) { if (!Array.isArray(c[k])) c[k] = []; });
+    c.suspects = c.suspects.filter(function (s) { return s && s.id && s.hz > 0; });
+    c.items = c.items.filter(function (i) { return i && i.id && isFinite(i.t) && i.hz > 0 && isFinite(i.len) && isFinite(i.level) && typeof i.print === 'string' && c.suspects.some(function (s) { return s.id === i.sus; }); });
+    return c.items.length ? c : null;
+  }
   function guest(c) { return c.example || c.relative; }     // shown for now, not stored
   var saveT = 0, full = false;
   function save() {
@@ -134,6 +142,12 @@
   var scope = new V.Scope($('scope')), ses = null;
 
   /* ---------- a beep was caught ---------- */
+  // the same name in other letters ("kitchen", "Kitchen") is the same spot
+  function addSpot(c, name) {
+    var v = name.trim().slice(0, 24), old = c.spots.filter(function (s) { return s.toLowerCase() === v.toLowerCase(); })[0];
+    if (!old && v) c.spots.push(v);
+    return old || v;
+  }
   function suspectOf(id) { return S.c.suspects.filter(function (s) { return s.id === id; })[0]; }
   function caught(s, b) {
     var c = S.c; s.lastBeep = b; s.lastBeepEnd = b.start + b.length;
@@ -146,7 +160,7 @@
     sus.n++; sus.hz += (b.hz - sus.hz) / Math.min(sus.n, 20);
     var at = s.t0 + b.start * 1000, prev = null;
     c.items.forEach(function (i) { if (i.sus === sus.id && (!prev || i.t > prev.t)) prev = i; });
-    if (S.mode === 'demo') D.spots.forEach(function (q) { if (b.start >= q.t) c.spot = q.spot; });
+    if (S.mode === 'demo' && !S.spotTouched) D.spots.forEach(function (q) { if (b.start >= q.t) c.spot = q.spot; });
     if (c.spot && c.spots.indexOf(c.spot) < 0) c.spots.push(c.spot);
     var item = {
       id: uid(), no: c.next++, t: Math.round(at), hz: Math.round(b.hz * 10) / 10, len: Math.round(b.length * 1000) / 1000, level: Math.round(b.level * 10) / 10,
@@ -165,7 +179,7 @@
     if (S.mode === 'live' && navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
     render(item); save();
     if (S.tab === 'board' && !calm && S.mode !== 'file') throwTwine(mark, item);
-    document.title = '(' + c.items.length + ') caught - BeepSnare';
+    if (S.mode === 'live') document.title = '(' + c.items.length + ') caught - BeepSnare';
   }
 
   /* ---------- rhythm of one sound ---------- */
@@ -198,6 +212,7 @@
       n.querySelector('.tape').textContent = i.spot; n.querySelector('.tape').hidden = !i.spot;
       n.querySelector('.badge').style.background = seal(i.sus);
       n.classList.toggle('noted', !!i.note);
+      n.querySelector('.facts').lastChild.lastChild.textContent = i.gap === null ? 'first' : short(i.gap);
       if (box.children[k] !== n) box.insertBefore(n, box.children[k] || null);
     });
     Object.keys(have).forEach(function (k) { have[k].remove(); });
@@ -220,10 +235,10 @@
   function card(i) {
     var n = el('article', 'card'); n.dataset.id = i.id; n.style.setProperty('--tilt', (((i.no * 37) % 7) - 3) * 0.45 + 'deg');
     var open = el('button', 'tag'); open.setAttribute('aria-label', 'Evidence ' + i.no + ': ' + hz(i.hz) + ' at ' + clock(i.t) + '. Open details');
-    var head = el('span', 'thead'); head.appendChild(el('small', '', 'Evidence')); head.appendChild(el('b', 'num', no(i.no)));
+    var head = el('span', 'thead'); head.appendChild(el('small', '', i.no < 100 ? 'Evidence' : 'No.')); head.appendChild(el('b', 'num', no(i.no)));
     var bd = el('i', 'badge', i.sus); head.appendChild(bd); open.appendChild(head);
     var cv = el('canvas', 'print'); cv.setAttribute('aria-hidden', 'true'); open.appendChild(cv);
-    open.appendChild(el('span', 'pitch', hz(i.hz)));
+    open.appendChild(el('span', 'pitch' + (i.hz >= 9999.5 ? ' long' : ''), hz(i.hz)));
     open.appendChild(el('span', 'when', clock(i.t)));
     var f = el('span', 'facts');
     [['Length', len(i.len)], ['Loudness', dB(i.level)], ['Since last', i.gap === null ? 'first' : short(i.gap)]].forEach(function (r) { var q = el('span'); q.appendChild(el('small', '', r[0])); q.appendChild(el('b', '', r[1])); f.appendChild(q); });
@@ -278,8 +293,9 @@
   }
   function renderSuspects() {
     var ul = $('suspects'); ul.textContent = '';
-    if (!S.c.suspects.length) { ul.appendChild(el('li', 'none', 'Each different pitch gets its own letter here.')); $('clue').hidden = true; return; }
-    S.c.suspects.forEach(function (s) {
+    var seen = S.c.suspects.filter(function (s) { return s.ignored || S.c.items.some(function (i) { return i.sus === s.id; }); });
+    if (!seen.length) { ul.appendChild(el('li', 'none', 'Each different pitch gets its own letter here.')); $('clue').hidden = true; return; }
+    seen.forEach(function (s) {
       var li = el('li', (s.ignored ? 'ign ' : '') + (S.pick === s.id && !s.ignored ? 'on' : '')), b = el('button', 'pick'); b.setAttribute('aria-pressed', S.pick === s.id && !s.ignored);
       var bd = el('i', 'badge', s.id); bd.style.background = s.ignored ? '#4a5a52' : seal(s.id); b.appendChild(bd);
       var d = el('span'), cnt = S.c.items.filter(function (i) { return i.sus === s.id; }).length;
@@ -293,7 +309,7 @@
   }
   // careful hints: what a pitch and a rhythm often mean
   function clue() {
-    var s = suspectOf(S.pick), box = $('clue'); box.hidden = !s || s.ignored; if (box.hidden) return;
+    var s = suspectOf(S.pick), box = $('clue'); box.hidden = !s || s.ignored || !S.c.items.some(function (i) { return i.sus === s.id; }); if (box.hidden) return;
     var r = rhythmOf(s.id), t = [];
     if (s.hz >= 2800 && s.hz <= 3600) t.push('Many smoke and CO alarms sound near 3,000 Hz. Check those first.');
     else if (s.hz >= 1800 && s.hz <= 4500) t.push('Tones from 2,000 to 4,000 Hz often come from the small buzzers in gadgets, timers and appliances.');
@@ -311,10 +327,15 @@
     var c = S.c, box = $('spots'); box.textContent = '';
     c.spots.forEach(function (s) {
       var b = el('button', 'btn chip' + (c.spot === s ? ' on' : ''), s); b.setAttribute('aria-pressed', c.spot === s);
-      b.onclick = function () { c.spot = c.spot === s ? null : s; renderHunt(); save(); }; box.appendChild(b);
+      b.onclick = function () {
+        S.spotTouched = true;
+        if (c.spot !== s) c.spot = s;
+        else { c.spot = null; if (!c.items.some(function (i) { return i.spot === s; })) c.spots.splice(c.spots.indexOf(s), 1); }     // a name without beeps, such as a typing mistake, goes away
+        renderHunt(); save();
+      }; box.appendChild(b);
     });
     var hs = $('huntSound'); hs.textContent = '';
-    var live = c.suspects.filter(function (s) { return !s.ignored; });
+    var live = c.suspects.filter(function (s) { return !s.ignored && c.items.some(function (i) { return i.sus === s.id; }); });
     if (live.length > 1) { hs.appendChild(el('span', '', 'Compare sound')); live.forEach(function (s) { var b = el('button', 'seal' + (S.pick === s.id ? ' on' : ''), s.id); b.style.background = seal(s.id); b.setAttribute('aria-label', 'Compare sound ' + s.id); b.setAttribute('aria-pressed', S.pick === s.id); b.onclick = function () { S.pick = s.id; renderSuspects(); renderHunt(); }; hs.appendChild(b); }); }
     var list = huntItems(), w = E.warmer(list), v = $('verdict'), spots = E.compareSpots(list); v.textContent = ''; v.dataset.v = w ? w.verdict : 'none';
     if (w) {
@@ -354,17 +375,20 @@
   /* ---------- log ---------- */
   function renderLog(shown) {
     var tb = $('rows'); if (S.tab !== 'log') return; tb.textContent = '';
+    var days = !S.c.relative && shown.some(function (i) { return day(i.t) !== day(shown[0].t); });
     if (!shown.length) { var tr0 = el('tr'), td0 = el('td', 'none', 'Nothing in the log yet.'); td0.colSpan = 9; tr0.appendChild(td0); tb.appendChild(tr0); }
     shown.slice().sort(function (a, b) { return b.t - a.t; }).slice(0, 400).forEach(function (i) {
-      var tr = el('tr'); [no(i.no), clock(i.t)].forEach(function (x) { tr.appendChild(el('td', '', x)); });
+      var tr = el('tr'); [no(i.no), (days ? new Date(i.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' : '') + clock(i.t)].forEach(function (x) { tr.appendChild(el('td', '', x)); });
       var td = el('td'), bd = el('i', 'badge', i.sus); bd.style.background = seal(i.sus); td.appendChild(bd); tr.appendChild(td);
       [hz(i.hz), len(i.len), dB(i.level), i.gap === null ? 'first' : span(i.gap), i.spot || '-'].forEach(function (x) { tr.appendChild(el('td', '', x)); });
+      if (i.note) tr.lastChild.appendChild(el('small', 'lognote', i.note));
       var a = el('td', 'noprint'), b = el('button', 'btn mini', 'Open'); b.setAttribute('aria-label', 'Open evidence ' + i.no); b.onclick = function () { detail(i); }; a.appendChild(b); tr.appendChild(a); tb.appendChild(tr);
     });
     S.c.breaks.slice().reverse().forEach(function (b) {
       var tr = el('tr', 'gap'), td = el('td', '', clock(b.t) + ': not listening for ' + span(b.s) + '. Beeps in that time are missing.'); td.colSpan = 9; tr.appendChild(td);
       var at = shown.filter(function (i) { return i.t > b.t; }).length; tb.insertBefore(tr, tb.children[at] || null);
     });
+    if (shown.length > 400) { var tm = el('tr'), dm = el('td', 'none', 'These are the newest 400 of ' + shown.length + ' beeps. The CSV file has all of them.'); dm.colSpan = 9; tm.appendChild(dm); tb.appendChild(tm); }
     drawTimeline(shown);
   }
   function drawTimeline(shown) {
@@ -373,7 +397,7 @@
     var a = Math.min.apply(0, shown.map(function (i) { return i.t; })), z = Math.max.apply(0, shown.map(function (i) { return i.t; })), pad = Math.max(2000, (z - a) * 0.04); a -= pad; z += pad;
     var out = '<path class="sh" d="M0 34H' + W + '"/><path class="tw" d="M0 34H' + W + '"/><path class="tw2" d="M0 34H' + W + '"/>';
     shown.forEach(function (i) { var x = ((i.t - a) / (z - a) * W).toFixed(1); out += '<line x1="' + x + '" x2="' + x + '" y1="18" y2="34" stroke="' + seal(i.sus) + '" stroke-width="2.5"/><circle cx="' + x + '" cy="16" r="5" fill="' + seal(i.sus) + '" stroke="#f5dcae" stroke-width="1.4"/>'; });
-    var k = W < 520 ? 3 : 5; for (var j = 0; j <= k; j++) { var x = W * j / k; out += '<text x="' + x + '" y="60" class="tn" text-anchor="' + (j ? j === k ? 'end' : 'middle' : 'start') + '">' + clock(a + (z - a) * j / k) + '</text>'; }
+    var long = !S.c.relative && z - a > 1.3e8, k = W < 520 ? long ? 2 : 3 : 5; for (var j = 0; j <= k; j++) { var x = W * j / k; out += '<text x="' + x + '" y="60" class="tn" text-anchor="' + (j ? j === k ? 'end' : 'middle' : 'start') + '">' + (long ? new Date(a + (z - a) * j / k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + clock(a + (z - a) * j / k).slice(0, 5) : clock(a + (z - a) * j / k)) + '</text>'; }
     svg.innerHTML = out;
   }
 
@@ -408,6 +432,7 @@
   function set(n, t) { if (n.textContent !== t) n.textContent = t; }
 
   function loop() {
+    requestAnimationFrame(loop);              // first, so that one bad frame cannot stop the page
     if (S.mode === 'demo') demoStep();
     if (ses) {
       var run = S.mode === 'demo' || S.mode === 'live';
@@ -417,7 +442,6 @@
     } else scope.draw(0, false);
     $('glassNote').hidden = !!ses;
     tickDial();
-    requestAnimationFrame(loop);
   }
 
   function setMode(m) {
@@ -444,7 +468,7 @@
   function startDemo(from) {
     stopAll();
     if (S.c && !guest(S.c)) { S.mine = S.c.items.length ? S.c : null; saveNow(); }
-    S.c = newCase({ example: true }); S.pick = null; S.demoOver = false;
+    S.c = newCase({ example: true }); S.pick = null; S.demoOver = false; S.spotTouched = false;
     var x = D.samples(), fs = D.sampleRate;
     ses = new Session(fs, Date.now() - from * 1000);
     S.quiet = true; S.mode = 'demo';
@@ -486,7 +510,10 @@
       function ready(node) {
         src.connect(node); node.connect(mute);
         stopAll();
-        if (guest(S.c)) { S.c = S.mine || newCase(); S.mine = null; S.pick = S.c.suspects.length ? S.c.suspects[S.c.suspects.length - 1].id : null; }
+        if (guest(S.c)) {
+          var here = S.c.example && S.spotTouched ? S.c.spot : null;      // a spot that was named while the example played
+          S.c = S.mine || newCase(); S.mine = null; if (here) S.c.spot = addSpot(S.c, here);
+          S.pick = S.c.suspects.length ? S.c.suspects[S.c.suspects.length - 1].id : null; }
         ses = new Session(ctx.sampleRate, Date.now()); S.since = Date.now(); S.fedAt = performance.now(); S.zero = 0; S.demoOver = false;
         mic = { ctx: ctx, stream: stream, node: node };
         S.starting = false; setMode('live'); render();
@@ -521,7 +548,7 @@
     m.stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); m.ctx.onstatechange = null; m.ctx.close();
     setMode('idle'); render(); saveNow(); document.title = title0;
   }
-  function stopAll() { stopMic(); stopPlay(); stopDemoSound(); S.job = null; }
+  function stopAll() { stopMic(); stopPlay(); stopDemoSound(); S.job = null; S.quiet = false; }
   var title0 = document.title;
 
   /* ---------- a finished recording ---------- */
@@ -535,7 +562,7 @@
         stopAll(); var x = a.getChannelData(0), old = S.c;
         if (a.numberOfChannels > 1) { var r = a.getChannelData(1), m = new Float32Array(x.length); for (var i = 0; i < m.length; i++) m[i] = (x[i] + r[i]) / 2; x = m; }
         if (!guest(old)) { S.mine = old.items.length ? old : null; saveNow(); }
-        S.c = newCase({ relative: true, name: f.name.slice(0, 60) }); S.pick = null; S.demoOver = false; ses = new Session(a.sampleRate, 0); setMode('file'); render();
+        S.c = newCase({ relative: true, name: f.name.length > 60 ? f.name.slice(0, 59) + '\u2026' : f.name }); S.pick = null; S.demoOver = false; ses = new Session(a.sampleRate, 0); setMode('file'); render();
         var job = S.job = {}, n = 0; S.quiet = true;
         (function part() {
           if (S.job !== job) return; var end = Math.min(x.length, n + a.sampleRate * 6);
@@ -604,15 +631,22 @@
   $('dClose').onclick = function () { dlg.close(); };
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('close', function () { if (cur) { stopPlay(); keep(); render(); } cur = null; });
-  function keep() { var v = $('dSpot').value.trim().slice(0, 24); if (cur.spot !== v) { cur.spot = v; if (v && S.c.spots.indexOf(v) < 0) S.c.spots.push(v); } cur.note = $('dNote').value.trim(); save(); }
+  function keep() { var v = $('dSpot').value.trim().slice(0, 24); if (cur.spot !== v) cur.spot = v ? addSpot(S.c, v) : ''; cur.note = $('dNote').value.trim(); save(); }
   $('dSpot').onchange = $('dNote').onchange = function () { if (cur) keep(); };
   $('dPlay').onclick = function () { play(cur, $('dPlay'), drawClip); };
   $('dWav').onclick = function () { var i = cur; getClip(i.id).then(function (c) { if (c) download(E.wav(c.data, c.fs), fileName(i), 'audio/wav'); }); };
   $('dIgnore').onclick = function () { var s = suspectOf(cur.sus); dlg.close(); ignore(s); };
   $('dDelete').onclick = function () {
-    var i = cur, c = S.c, at = c.items.indexOf(i); dlg.close(); c.items.splice(at, 1); render(); save();
-    toast('Evidence ' + no(i.no) + ' removed.', function () { c.items.splice(at, 0, i); });
+    var i = cur, c = S.c, at = c.items.indexOf(i); dlg.close(); c.items.splice(at, 1); regap(c, i.sus); render(); save();
+    toast('Evidence ' + no(i.no) + ' removed.', function () { c.items.splice(at, 0, i); regap(c, i.sus); });
   };
+
+  // "since the last one" of a sound, worked out again after a beep was removed or put back
+  function regap(c, id) {
+    c.items.filter(function (i) { return i.sus === id; }).sort(function (a, b) { return a.t - b.t; }).forEach(function (i, k, l) {
+      if (k) i.gap = Math.round((i.t - l[k - 1].t) / 10) / 100; else if (c.next <= MAXLOG) i.gap = null;
+    });
+  }
 
   function ignore(s) {
     var was = !!s.ignored, c = S.c; s.ignored = !was; if (s.ignored && S.pick === s.id) { var o = c.suspects.filter(function (q) { return !q.ignored; })[0]; S.pick = o ? o.id : null; } if (was) S.pick = s.id;
@@ -622,20 +656,31 @@
   /* ---------- messages with undo ---------- */
   function toast(text, undo) {
     var t = el('div', 'toast', text), box = $('toasts'); while (box.children.length > 1) box.firstChild.remove();
-    var c = S.c; if (undo) { var run = function () { if (!t.isConnected && S.undo.indexOf(run) < 0) return; undo(); if (S.c !== c && !undo.swaps) S.c = c; S.undo = S.undo.filter(function (u) { return u !== run; }); t.remove(); render(); save(); }; S.undo.push(run); if (S.undo.length > 20) S.undo.shift(); var b = el('button', 'btn mini', 'Undo'); b.onclick = run; t.appendChild(b); }
+    var c = S.c; if (undo) { var run = function () {
+      if (S.undo.indexOf(run) < 0) return;
+      S.undo = S.undo.filter(function (u) { return u !== run; }); t.remove();
+      var note = '';
+      if (undo.swaps ? S.c === c && !c.items.length : S.c === c) undo();
+      else if (guest(S.c) && !guest(c) && (!S.mine || S.mine === c)) {      // the example or a recording is on screen: change the own case behind it
+        if (undo.swaps && c.items.length) note = 'The new case already has beeps, so the old one stays closed.';
+        else { var pick = S.pick, shown = S.c; undo(); S.mine = S.c === shown ? c : S.c; S.c = shown; S.pick = pick; note = 'Undone in your own case.'; }
+      } else note = undo.swaps ? 'The new case already has beeps, so the old one stays closed.' : 'That case is closed.';
+      render(); saveNow(); if (note) toast(note);
+    }; S.undo.push(run); if (S.undo.length > 20) S.undo.shift(); var b = el('button', 'btn mini', 'Undo'); b.onclick = run; t.appendChild(b); }
     box.appendChild(t); setTimeout(function () { t.remove(); }, undo ? 9000 : 5000);
   }
 
   /* ---------- saving ---------- */
   function download(data, name, type) { var a = el('a'), u = URL.createObjectURL(new Blob([data], { type: type })); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
-  function stamp(t) { if (S.c.relative) return clock(t).replace(/:/g, '-'); var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '_' + clock(t).replace(/:/g, '-'); }
+  function date(t) { var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function stamp(t) { if (S.c.relative) return clock(t).replace(/:/g, '-'); return date(t) + '_' + clock(t).replace(/:/g, '-'); }
   function fileName(i) { return 'beep-' + no(i.no) + '_' + stamp(i.t) + '_' + Math.round(i.hz) + 'Hz.wav'; }
   function kept() { return S.c.items.filter(function (i) { var s = suspectOf(i.sus); return s && !s.ignored; }).sort(function (a, b) { return a.t - b.t; }); }
   function csvText() {
-    var last = null, rows = [['no', S.c.relative ? 'position' : 'date', 'time', 'sound', 'pitch_hz', 'length_ms', 'loudness_db', 'gap_same_sound_s', 'gap_any_beep_s', 'spot', 'note']];
-    kept().forEach(function (i) { var d = new Date(i.t); rows.push([i.no, S.c.relative ? (i.t / 1000).toFixed(2) : d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()), clock(i.t), i.sus, i.hz, Math.round(i.len * 1000), i.level, i.gap, last === null ? null : Math.round((i.t - last) / 10) / 100, i.spot, i.note]); last = i.t; });
-    S.c.breaks.forEach(function (b) { rows.push(['', S.c.relative ? '' : new Date(b.t).toISOString().slice(0, 10), clock(b.t), 'not listening for ' + b.s + ' s', '', '', '', '', '', '', '']); });
-    return E.csv(rows);
+    var last = null, rows = [], head = ['no', S.c.relative ? 'position' : 'date', 'time', 'sound', 'pitch_hz', 'length_ms', 'loudness_db', 'gap_same_sound_s', 'gap_any_beep_s', 'spot', 'note'];
+    kept().forEach(function (i) { rows.push({ t: i.t, r: [i.no, S.c.relative ? (i.t / 1000).toFixed(2) : date(i.t), clock(i.t), i.sus, i.hz, Math.round(i.len * 1000), i.level, i.gap, last === null ? null : Math.round((i.t - last) / 10) / 100, i.spot, i.note] }); last = i.t; });
+    S.c.breaks.forEach(function (b) { rows.push({ t: b.t, r: ['', date(b.t), clock(b.t), 'not listening for ' + b.s + ' s', '', '', '', '', '', '', '']}); });
+    return E.csv([head].concat(rows.sort(function (a, b) { return a.t - b.t; }).map(function (x) { return x.r; })));
   }
   function baseName() { return 'beepsnare-' + (S.c.example ? 'example' : S.c.relative ? 'recording' : stamp(S.c.made).slice(0, 10)); }
   $('saveCsv').onclick = function () { menu(false); download(csvText(), baseName() + '.csv', 'text/csv'); toast('Log saved: ' + kept().length + ' beeps.'); };
@@ -653,7 +698,7 @@
   /* ---------- buttons ---------- */
   function toggleListen() { if (S.mode === 'live') stopMic(); else startMic(); }
   $('btnStart').onclick = $('dockStart').onclick = toggleListen;
-  $('btnDemo').onclick = function () { S.spotTouched = false; startDemo(0); };
+  $('btnDemo').onclick = function () { startDemo(0); };
   $('btnDemoSound').onclick = function () { demoSound(!demoOn); };
   $('btnBack').onclick = function () { stopAll(); S.c = S.mine || newCase(); S.mine = null; ses = null; scope.reset(48000, 512 / 48000, 23.4); S.demoOver = false; S.pick = lastSus(); setMode('idle'); render(); };
   $('btnNew').onclick = function () {
@@ -664,7 +709,7 @@
   $('file').onchange = function () { openFile(this.files[0]); };
   $('spotForm').onsubmit = function (e) {
     e.preventDefault(); var v = $('spotName').value.trim(); if (!v) return $('spotName').focus();
-    if (S.c.spots.indexOf(v) < 0) S.c.spots.push(v); S.c.spot = v; S.spotTouched = true; $('spotName').value = ''; renderHunt(); save();
+    S.c.spot = addSpot(S.c, v); S.spotTouched = true; $('spotName').value = ''; renderHunt(); save();
   };
   $('sens').oninput = function () { settings.sens = +this.value; sens(); save(); };
   function sens() { $('sens').value = settings.sens; $('sensName').textContent = E.LEVELS[settings.sens].name; $('sens').style.setProperty('--v', (settings.sens - 1) / 4); if (ses) ses.det.setSensitivity(settings.sens); }
@@ -704,8 +749,8 @@
 
   /* ---------- go ---------- */
   $('wake').checked = settings.wake; sens();
-  var own = load(KEY);
-  if (own && own.items && own.items.length) { S.c = own; S.pick = lastSus(); setMode('idle'); render(); }
+  var own = sound(load(KEY));
+  if (own) { S.c = own; S.pick = lastSus(); setMode('idle'); render(); }
   else { S.c = newCase({ example: true }); setMode('idle'); render(); setTimeout(function () { startDemo(DEMO_FROM); }, 30); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { strings(); });
   requestAnimationFrame(loop);
